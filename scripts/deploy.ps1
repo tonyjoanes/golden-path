@@ -9,8 +9,7 @@
       1. Merges values files for the target environment
       2. Ensures the resource group exists
       3. Deploys core infrastructure (Bicep + AVM)
-      4. Optionally deploys squad extensions (if extensions.enabled = true)
-      5. Optionally builds and deploys the function app code
+      4. Optionally builds and deploys the function app code
 
 .PARAMETER Environment
     Target environment: dev, staging, or prod.
@@ -146,7 +145,6 @@ $bicepParams = @(
     "appConfigSku=$($params.appConfigSku)"
     "logRetentionDays=$($params.logRetentionDays)"
     "appInsightsDailyCapGb=$($params.appInsightsDailyCapGb)"
-    "extensionsEnabled=$($params.extensionsEnabled.ToString().ToLower())"
 )
 
 # Serialise arrays as JSON for az CLI
@@ -194,34 +192,7 @@ if ($DeployInfra) {
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 6. Deploy squad extensions (if enabled)
-# ─────────────────────────────────────────────────────────────────────────────
-
-$extensionBicep = Join-Path $InfraDir 'squad-extensions/extension.bicep'
-if ($params.extensionsEnabled -and (Test-Path $extensionBicep) -and -not $WhatIf) {
-    Write-Step "Deploying squad extensions"
-
-    $extDeploymentName = "golden-path-extensions-$Environment-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-
-    az deployment group create `
-        --resource-group $ResourceGroupName `
-        --template-file $extensionBicep `
-        --parameters `
-            appName=$($params.appName) `
-            environment=$($params.environment) `
-            location=$($params.location) `
-            managedIdentityId=$($infraOutputs.managedIdentityId.value) `
-            managedIdentityPrincipalId=$($infraOutputs.functionAppPrincipalId.value) `
-            logAnalyticsWorkspaceId=$($infraOutputs.logAnalyticsWorkspaceId.value) `
-        --name $extDeploymentName `
-        --output none
-
-    if ($LASTEXITCODE -ne 0) { throw "Extension deployment failed." }
-    Write-Host "Squad extensions deployed successfully." -ForegroundColor Green
-}
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 7. Build and deploy the function app
+# 6. Build and deploy the function app
 # ─────────────────────────────────────────────────────────────────────────────
 
 if ($DeployApp -and -not $WhatIf) {

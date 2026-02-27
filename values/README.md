@@ -25,7 +25,7 @@ The `scripts/merge-values.ps1` script merges the files and passes them to the Bi
 │  3. Push to your branch → pipeline deploys          │
 │                                                     │
 │  Need something outside the golden path?            │
-│  → See values/extensions/README.md                  │
+│  → Raise an issue in the platform repo              │
 └─────────────────────────────────────────────────────┘
 ```
 
@@ -37,7 +37,6 @@ The `scripts/merge-values.ps1` script merges the files and passes them to the Bi
 | `values.dev.yaml` | Dev environment overrides |
 | `values.staging.yaml` | Staging environment overrides |
 | `values.prod.yaml` | Production environment overrides |
-| `extensions/` | Squad extensions for custom resources |
 
 ## Key Configuration Points
 
@@ -66,5 +65,3 @@ az appconfig kv set \
 
 The function app reads from App Config at startup via `IConfiguration`.
 
-### `extensions.enabled`
-Set to `true` when you need Azure resources not provided by the golden path. See [extensions/README.md](extensions/README.md).

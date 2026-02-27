@@ -9,8 +9,7 @@ A **golden path** gives squads a pre-built, opinionated starting point that enco
 - A **C# Azure Function App** (isolated worker, .NET 8) triggered by a Service Bus queue
 - **Bicep IaC** using Azure Verified Modules — no hand-rolled ARM resources
 - **Passwordless auth** throughout — managed identity for all Azure service connections
-- **Values files** (Helm-inspired) as the single config interface for squads
-- A clear **extension pattern** for when squads need something outside the golden path
+- **Values files** (Helm-inspired) as the single config interface for squads — no Bicep knowledge required
 
 ---
 
@@ -32,25 +31,21 @@ A **golden path** gives squads a pre-built, opinionated starting point that enco
 │       │   └── Program.cs                   ← DI + App Config wiring
 │       └── GoldenPath.FunctionApp.Tests/
 │
-├── infrastructure/        # Bicep IaC — don't modify main.bicep
-│   ├── main.bicep         ← orchestrator (golden path — leave as-is)
-│   ├── modules/           ← AVM-backed modules
-│   │   ├── identity.bicep
-│   │   ├── monitoring.bicep
-│   │   ├── storage.bicep
-│   │   ├── servicebus.bicep
-│   │   ├── appconfig.bicep
-│   │   └── functionapp.bicep
-│   └── squad-extensions/  ← your custom resources go here
-│       ├── README.md
-│       └── extension.example.bicep
+├── infrastructure/        # Bicep IaC — owned by platform team
+│   ├── main.bicep         ← orchestrator
+│   └── modules/           ← AVM-backed modules
+│       ├── identity.bicep
+│       ├── monitoring.bicep
+│       ├── storage.bicep
+│       ├── servicebus.bicep
+│       ├── appconfig.bicep
+│       └── functionapp.bicep
 │
 ├── values/                ← YOUR CONFIGURATION LIVES HERE
 │   ├── values.yaml        ← edit this
 │   ├── values.dev.yaml    ← dev overrides
 │   ├── values.staging.yaml
-│   ├── values.prod.yaml
-│   └── extensions/
+│   └── values.prod.yaml
 │
 └── scripts/
     ├── deploy.ps1          ← run this to deploy
@@ -192,46 +187,27 @@ Every service connection uses **managed identity** (passwordless):
 
 ---
 
-## Extending the Golden Path
+## Need Something Not in the Golden Path?
 
-When you need an Azure resource not covered here (Cosmos DB, Key Vault, Redis, SQL), use the squad extension pattern rather than modifying the golden path.
+The golden path is intentionally opinionated. Squads interact with infrastructure exclusively through values files — no Bicep modifications are expected or needed.
 
-### Step 1: Enable extensions
+If you need an Azure resource that isn't provided (Cosmos DB, Key Vault, Redis, SQL, etc.), **raise an issue in the platform repo** rather than adding it yourself.
 
-```yaml
-# values.yaml
-extensions:
-  enabled: true
-```
+### Why escalation instead of self-service Bicep?
 
-### Step 2: Create your extension Bicep
+- **Consistency** — every squad using Cosmos DB gets the same security baseline, diagnostics wiring, and identity setup
+- **Visibility** — the platform team maintains a clear picture of what infrastructure is running across the organisation
+- **No snowflakes** — squad-owned Bicep diverges over time and creates maintenance burden
 
-```bash
-cp infrastructure/squad-extensions/extension.example.bicep \
-   infrastructure/squad-extensions/extension.bicep
-```
+### What the platform team will do
 
-Add your resources using AVM modules. The extension receives all golden path outputs (identity, monitoring workspace, etc.) as parameters.
+1. Evaluate the request and add the resource as a first-class golden path option
+2. Expose it via a values file flag (e.g. `cosmosDb.enabled: true`)
+3. All squads that need it adopt it the same way — by editing `values.yaml`
 
-### Step 3: Add wiring in values
+### In the meantime
 
-```yaml
-# values.yaml
-functionApp:
-  appSettings:
-    - name: "CosmosDb__AccountEndpoint"
-      value: "https://myapp-prod-cosmos.documents.azure.com:443/"
-```
-
-See [infrastructure/squad-extensions/README.md](infrastructure/squad-extensions/README.md) for full details.
-
-### Extension → Golden Path Promotion
-
-Extensions you build are **tracked for promotion**. When multiple squads need the same resource, the platform team adds it to the golden path as a first-class option. Your squad then migrates by:
-
-1. Removing `extension.bicep`
-2. Setting the new `values.yaml` key (e.g. `cosmosDb.enabled: true`)
-3. Running the pipeline
+If you need something urgently, the platform team may provide a temporary standalone Bicep snippet to deploy manually, outside the golden path pipeline, while the proper integration is built.
 
 ---
 
@@ -297,6 +273,6 @@ Both workflows use **OIDC federated identity** (no stored Azure credentials). Co
 | **Platform owns infra defaults** | `main.bicep` and modules are not modified by squads |
 | **Config drives everything** | All Azure resource config comes from `values.yaml` — no hardcoded values in Bicep |
 | **No secrets in code** | Managed identity throughout; no connection strings in app settings |
-| **Extend, don't fork** | Squad extensions allow customisation without diverging from the golden path |
+| **Escalate, don't fork** | Squads raise requests in the platform repo; new capabilities are added as first-class values options for all squads |
 | **Observable by default** | App Insights + Log Analytics wired automatically |
 | **Security by default** | Storage: no public blob access, HTTPS only, TLS 1.2+; Function App: HTTPS only |

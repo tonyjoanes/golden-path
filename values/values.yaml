@@ -4,8 +4,7 @@
 #
 # This file is the single source of truth for your deployment configuration.
 # It follows a Helm-inspired pattern: define defaults here, override per
-# environment in values.<env>.yaml files, and extend for squad-specific
-# resources in values/extensions/.
+# environment in values.<env>.yaml files.
 #
 # HOW IT WORKS:
 #   1. Edit this file with your application's base configuration
@@ -13,9 +12,10 @@
 #   3. The deployment pipeline merges base + environment values
 #   4. Merged values are passed as parameters to the Bicep deployment
 #
-# EXTENDING THE GOLDEN PATH:
-#   If you need Azure resources not provided by this golden path, see
-#   values/extensions/README.md for the squad extension pattern.
+# NEED SOMETHING NOT IN THE GOLDEN PATH?
+#   Raise an issue in the platform repo. The platform team will evaluate and
+#   add it as a first-class option. Values files are the full API surface —
+#   no Bicep modifications are needed or expected from squads.
 #
 # =============================================================================
 
@@ -103,11 +103,3 @@ monitoring:
   # Application Insights daily cap in GB (0 = unlimited)
   dailyCapGb: 0
 
-# -----------------------------------------------------------------------------
-# Squad Extensions
-# Set enabled: true and follow values/extensions/README.md to add custom
-# Azure resources beyond the golden path (e.g. Cosmos DB, Key Vault, Redis).
-# Extensions you build here are candidates for future golden path promotion.
-# -----------------------------------------------------------------------------
-extensions:
-  enabled: false

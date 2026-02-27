@@ -8,8 +8,7 @@
     Implements the golden path values merge strategy:
       1. Load values/values.yaml as the base
       2. Deep-merge values/values.<environment>.yaml on top
-      3. Optionally deep-merge values/extensions/values.extensions.yaml
-      4. Output the merged result as a PowerShell hashtable
+      3. Output the merged result as a PowerShell hashtable
 
     The merge is a DEEP merge: nested objects are recursively merged,
     not replaced wholesale (same behaviour as Helm values merging).
@@ -137,8 +136,6 @@ function Get-FlatParams {
 
         logRetentionDays       = [int]($Values.monitoring.logRetentionDays ?? 30)
         appInsightsDailyCapGb  = [int]($Values.monitoring.dailyCapGb ?? 0)
-
-        extensionsEnabled      = [bool]($Values.extensions.enabled ?? $false)
     }
 
     return $params
@@ -150,7 +147,6 @@ function Get-FlatParams {
 
 $baseFile = Join-Path $ValuesDir 'values.yaml'
 $envFile  = Join-Path $ValuesDir "values.$Environment.yaml"
-$extFile  = Join-Path $ValuesDir 'extensions/values.extensions.yaml'
 
 if (-not (Test-Path $baseFile)) {
     throw "Base values file not found: $baseFile"
@@ -171,13 +167,6 @@ if (Test-Path $envFile) {
 # Inject the environment name from the parameter (not from the file)
 if (-not $merged.ContainsKey('global')) { $merged.global = @{} }
 $merged.global.environment = $Environment
-
-# Merge extension values if present
-if (Test-Path $extFile) {
-    Write-Host "Merging extension values: $extFile"
-    $extOverrides = ConvertFrom-YamlSimple -Path $extFile
-    $merged = Merge-Hashtables -Base $merged -Override $extOverrides
-}
 
 $params = Get-FlatParams -Values $merged
 

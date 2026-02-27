@@ -83,10 +83,6 @@ param logRetentionDays int = 30
 @description('Application Insights daily data cap in GB. 0 = unlimited.')
 param appInsightsDailyCapGb int = 0
 
-// Extensions
-@description('Enable squad extensions deployment.')
-param extensionsEnabled bool = false
-
 // ============================================================================
 // Variables — resource naming convention
 // ============================================================================
@@ -236,7 +232,7 @@ module functionApp 'modules/functionapp.bicep' = {
 }
 
 // ============================================================================
-// Outputs — used by CI/CD pipeline and squad extensions
+// Outputs — consumed by CI/CD pipeline
 // ============================================================================
 
 output functionAppName string = functionApp.outputs.functionAppName
@@ -248,4 +244,3 @@ output appConfigEndpoint string = appConfigEnabled ? appConfig.outputs.endpoint 
 output appInsightsConnectionString string = monitoring.outputs.appInsightsConnectionString
 output logAnalyticsWorkspaceId string = monitoring.outputs.workspaceId
 output managedIdentityId string = identity.outputs.identityId
-output extensionsEnabled bool = extensionsEnabled

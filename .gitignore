@@ -1,9 +1,6 @@
 # Generated Bicep artifacts (generated at deploy time from values files)
 infrastructure/generated/
 
-# Local values extension file (squads create this, not committed unless deliberate)
-values/extensions/values.extensions.yaml
-
 # Azure Functions local settings (contains local dev connection strings)
 **/local.settings.json
 
