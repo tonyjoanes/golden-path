@@ -173,7 +173,17 @@ module serviceBus 'modules/servicebus.bicep' = {
 // ============================================================================
 // 5. App Configuration (optional)
 //    Role: App Configuration Data Reader assigned to managed identity
+//
+//    Key-values written here become available as App Configuration references
+//    in the Function App settings. The App Service platform resolves
+//    @Microsoft.AppConfiguration(...) references before the process starts,
+//    so they arrive as normal environment variables — safe for trigger bindings.
+//
+//    Squads can update these values in App Config (portal/CLI) without
+//    redeploying IaC. The function picks up changes on next restart.
 // ============================================================================
+
+var triggerQueueName = length(serviceBusQueues) > 0 ? serviceBusQueues[0].name : 'incoming-messages'
 
 module appConfig 'modules/appconfig.bicep' = if (appConfigEnabled) {
   name: '${resourcePrefix}-appconfig'
@@ -184,6 +194,19 @@ module appConfig 'modules/appconfig.bicep' = if (appConfigEnabled) {
     softDeleteRetentionInDays: appConfigSoftDeleteRetentionDays
     managedIdentityPrincipalId: identity.outputs.principalId
     tags: commonTags
+    // Seed App Config with the trigger queue name.
+    // The Function App setting references this via @Microsoft.AppConfiguration
+    // so the platform resolves it before the process starts (see functionapp.bicep).
+    // Label = environment so dev/staging/prod are isolated in a shared store.
+    keyValues: [
+      {
+        key: 'ServiceBus:QueueName'
+        value: triggerQueueName
+        label: environment
+      }
+      // Add more key-values here for any trigger-bound setting that squads
+      // may need to change between deployments without running IaC.
+    ]
   }
 }
 
@@ -199,12 +222,13 @@ module functionApp 'modules/functionapp.bicep' = {
     location: location
     hostingPlan: functionAppHostingPlan
     dotnetVersion: dotnetVersion
+    environment: environment
     managedIdentityId: identity.outputs.identityId
     managedIdentityClientId: identity.outputs.clientId
     storageAccountName: storage.outputs.storageAccountName
     appInsightsConnectionString: monitoring.outputs.appInsightsConnectionString
     serviceBusNamespaceFqdn: serviceBus.outputs.namespaceFqdn
-    serviceBusTriggerQueue: length(serviceBusQueues) > 0 ? serviceBusQueues[0].name : 'incoming-messages'
+    serviceBusTriggerQueue: triggerQueueName
     appConfigEndpoint: appConfigEnabled ? appConfig.outputs.endpoint : ''
     additionalAppSettings: functionAppSettings
     tags: commonTags

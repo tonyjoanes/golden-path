@@ -49,6 +49,9 @@ param serviceBusTriggerQueue string
 @description('App Configuration endpoint URL. Empty string disables App Config.')
 param appConfigEndpoint string = ''
 
+@description('Deployment environment. Used as the label in App Configuration references so dev/staging/prod values are scoped correctly in a shared store.')
+param environment string = ''
+
 @description('Additional app settings from values.yaml.')
 param additionalAppSettings array = []
 
@@ -76,11 +79,57 @@ var planSku = hostingPlan == 'premium' ? {
 var planKind = 'functionapp'
 
 // ============================================================================
-// Core app settings — wired automatically from other modules
+// App settings — three categories with different resolution mechanisms
+//
+// CATEGORY 1 — DIRECT ENV VARS (always hardcoded app settings)
+// ─────────────────────────────────────────────────────────────────────────
+// These MUST be direct app settings because they are needed to access
+// App Configuration in the first place, or are fundamental runtime settings
+// that cannot vary per environment without an IaC change anyway.
+// Examples: namespace FQDNs, credential type, storage account name,
+//           AppConfigurationEndpoint itself (circular if in App Config).
+//
+// CATEGORY 2 — APP CONFIG REFERENCES (resolved by App Service platform)
+// ─────────────────────────────────────────────────────────────────────────
+// App settings whose VALUE is @Microsoft.AppConfiguration(Endpoint=...;Key=...)
+// The App Service platform resolves these BEFORE the process starts by calling
+// App Configuration using keyVaultReferenceIdentity (set below on the site).
+// The trigger sees a normal environment variable — no code change required.
+// This is how settings that COULD change without IaC are handled:
+//   - IaC writes the initial value to App Config (appconfig.bicep keyValues)
+//   - The Function App setting holds a reference, not the value
+//   - A squad can update the App Config value via CLI/portal without redeployment
+//
+// CATEGORY 3 — RUNTIME SETTINGS (loaded by Program.cs via App Config provider)
+// ─────────────────────────────────────────────────────────────────────────
+// Squad-specific settings (feature flags, downstream URLs, timeouts) stored
+// directly in App Configuration and read via IConfiguration after startup.
+// NOT available to trigger bindings. Do not put them here — put them in
+// App Configuration and reference via IConfiguration["MySection:MySetting"].
 // ============================================================================
 
+// ── CATEGORY 2: ServiceBus__QueueName via App Config reference ────────────
+//
+// The queue name is written into App Config by IaC (see main.bicep →
+// appconfig.bicep keyValues). When App Config is enabled the app setting value
+// is an @Microsoft.AppConfiguration reference — the platform resolves it to
+// the actual queue name before the process starts, so %ServiceBus__QueueName%
+// in the [ServiceBusTrigger] attribute resolves correctly.
+//
+// This lets a squad change which queue the function listens on by updating the
+// App Config value (e.g. during a blue/green queue migration) without touching
+// IaC. When App Config is disabled we fall back to the direct value.
+var serviceBusQueueNameSetting = !empty(appConfigEndpoint) ? {
+  name: 'ServiceBus__QueueName'
+  // Label scopes the lookup to this environment in a shared App Config store.
+  value: '@Microsoft.AppConfiguration(Endpoint=${appConfigEndpoint}; Key=ServiceBus:QueueName; Label=${environment})'
+} : {
+  name: 'ServiceBus__QueueName'
+  value: serviceBusTriggerQueue
+}
+
 var coreAppSettings = [
-  // ── Runtime ──────────────────────────────────────────────────────────────
+  // ── CATEGORY 1: Runtime bootstrap ─────────────────────────────────────────
   {
     name: 'FUNCTIONS_EXTENSION_VERSION'
     value: '~4'
@@ -93,7 +142,7 @@ var coreAppSettings = [
     name: 'WEBSITE_USE_PLACEHOLDER_DOTNETISOLATED'
     value: '1'
   }
-  // ── Storage (managed identity — no keys) ─────────────────────────────────
+  // ── CATEGORY 1: Storage — must be direct (bootstraps the Functions runtime)
   {
     name: 'AzureWebJobsStorage__accountName'
     value: storageAccountName
@@ -106,7 +155,10 @@ var coreAppSettings = [
     name: 'AzureWebJobsStorage__clientId'
     value: managedIdentityClientId
   }
-  // ── Service Bus trigger (managed identity — no connection strings) ────────
+  // ── CATEGORY 1: Service Bus connection — must be direct
+  // The namespace FQDN and auth method are infrastructure concerns that only
+  // change when the Service Bus namespace itself changes — i.e. an IaC event.
+  // There is no benefit to reading these from App Config.
   {
     name: 'ServiceBus__fullyQualifiedNamespace'
     value: serviceBusNamespaceFqdn
@@ -119,23 +171,23 @@ var coreAppSettings = [
     name: 'ServiceBus__clientId'
     value: managedIdentityClientId
   }
-  {
-    name: 'ServiceBus__QueueName'
-    value: serviceBusTriggerQueue
-  }
-  // ── Observability ─────────────────────────────────────────────────────────
+  // ── CATEGORY 2: Queue name — App Config reference (or direct fallback)
+  // See serviceBusQueueNameSetting variable above for full explanation.
+  serviceBusQueueNameSetting
+  // ── CATEGORY 1: Observability bootstrap
   {
     name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
     value: appInsightsConnectionString
   }
-  // ── Managed Identity client ID (used by DefaultAzureCredential) ───────────
+  // ── CATEGORY 1: Identity — must be direct (used to ACCESS App Config)
   {
     name: 'AZURE_CLIENT_ID'
     value: managedIdentityClientId
   }
 ]
 
-// App Configuration setting (only when endpoint is provided)
+// AppConfigurationEndpoint is CATEGORY 1 — it cannot be stored in App Config
+// (circular) and is needed before App Config is accessible.
 var appConfigSettings = !empty(appConfigEndpoint) ? [
   {
     name: 'AppConfigurationEndpoint'
@@ -143,7 +195,6 @@ var appConfigSettings = !empty(appConfigEndpoint) ? [
   }
 ] : []
 
-// Merge all app settings
 var allAppSettings = concat(coreAppSettings, appConfigSettings, additionalAppSettings)
 
 // ============================================================================
@@ -177,6 +228,16 @@ module functionAppSite 'br/public:avm/res/web/site:0.11.0' = {
     managedIdentities: {
       userAssignedResourceIds: [managedIdentityId]
     }
+    // ── keyVaultReferenceIdentity ─────────────────────────────────────────
+    // Despite the name, this property controls which managed identity the
+    // App Service PLATFORM uses to resolve BOTH @Microsoft.KeyVault and
+    // @Microsoft.AppConfiguration references in app settings.
+    //
+    // Without this, App Config references remain as literal strings and
+    // trigger bindings that depend on them will fail to resolve.
+    //
+    // Only set when App Config is in use — has no effect otherwise.
+    keyVaultReferenceIdentity: !empty(appConfigEndpoint) ? managedIdentityId : null
     siteConfig: {
       appSettings: allAppSettings
       netFrameworkVersion: dotnetVersion
