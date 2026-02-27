@@ -1,0 +1,28 @@
+# =============================================================================
+# Production Environment Overrides
+# =============================================================================
+# Only specify values that DIFFER from values.yaml defaults.
+# =============================================================================
+
+global:
+  tags:
+    environment: "prod"
+
+serviceBus:
+  # Premium for dedicated capacity and VNet support in production
+  sku: "Premium"
+  queues:
+    - name: "incoming-messages"
+      maxSizeInMegabytes: 5120   # Larger queue in prod
+      maxDeliveryCount: 10
+      lockDuration: "PT5M"      # Longer lock for complex processing
+      defaultMessageTimeToLive: "P14D"
+      deadLetteringOnMessageExpiration: true
+
+functionApp:
+  # Premium plan: always warm, VNet support, larger instances
+  hostingPlan: "premium"
+
+monitoring:
+  logRetentionDays: 90
+  dailyCapGb: 10                 # Cap telemetry costs in production

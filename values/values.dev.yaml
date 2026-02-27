@@ -1,0 +1,26 @@
+# =============================================================================
+# Development Environment Overrides
+# =============================================================================
+# Only specify values that DIFFER from values.yaml defaults.
+# These are merged on top of values.yaml at deploy time.
+# =============================================================================
+
+global:
+  tags:
+    environment: "dev"
+
+serviceBus:
+  sku: "Standard"
+  queues:
+    - name: "incoming-messages"
+      maxSizeInMegabytes: 1024
+      maxDeliveryCount: 3        # Fail fast in dev
+      lockDuration: "PT1M"
+      defaultMessageTimeToLive: "P1D"   # Short TTL in dev
+      deadLetteringOnMessageExpiration: true
+
+appConfiguration:
+  sku: "Free"                    # Use Free tier in dev to save cost
+
+monitoring:
+  logRetentionDays: 30

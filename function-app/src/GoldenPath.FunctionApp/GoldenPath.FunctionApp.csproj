@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AzureFunctionsVersion>v4</AzureFunctionsVersion>
+    <!--
+      OutputType=Exe is required for the .NET isolated worker model.
+      The isolated model runs in a separate process from the Functions host,
+      giving you full control over the .NET runtime and dependencies.
+    -->
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>GoldenPath.FunctionApp</RootNamespace>
+    <AssemblyName>GoldenPath.FunctionApp</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Core Functions isolated worker packages -->
+    <PackageReference Include="Microsoft.Azure.Functions.Worker" Version="1.23.0" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Sdk" Version="1.17.4" OutputItemType="Analyzer" />
+
+    <!-- Service Bus trigger binding -->
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.ServiceBus" Version="5.22.0" />
+
+    <!-- Azure App Configuration integration for centralised config -->
+    <PackageReference Include="Microsoft.Azure.AppConfiguration.Functions.Worker" Version="7.3.0" />
+
+    <!--
+      Azure Identity — provides DefaultAzureCredential.
+      In Azure: uses the managed identity assigned to the Function App.
+      Locally: uses Azure CLI / Visual Studio credentials (no secrets needed).
+    -->
+    <PackageReference Include="Azure.Identity" Version="1.13.1" />
+
+    <!-- Application Insights telemetry -->
+    <PackageReference Include="Microsoft.ApplicationInsights.WorkerService" Version="2.22.0" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.ApplicationInsights" Version="1.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="host.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="local.settings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,188 @@
+name: Function App
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'function-app/**'
+      - '.github/workflows/function-app.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'function-app/**'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        required: true
+        default: 'dev'
+        type: choice
+        options: [dev, staging, prod]
+
+permissions:
+  id-token: write
+  contents: read
+  checks: write     # For test result publishing
+
+env:
+  DOTNET_VERSION: '8.0.x'
+  FUNCTION_APP_DIR: function-app
+
+jobs:
+  # ────────────────────────────────────────────────────────────────────────────
+  # Build and test
+  # ────────────────────────────────────────────────────────────────────────────
+  build-and-test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore dependencies
+        run: dotnet restore ${{ env.FUNCTION_APP_DIR }}/GoldenPath.sln
+
+      - name: Build
+        run: |
+          dotnet build ${{ env.FUNCTION_APP_DIR }}/GoldenPath.sln \
+            --no-restore \
+            --configuration Release
+
+      - name: Run tests
+        run: |
+          dotnet test ${{ env.FUNCTION_APP_DIR }}/GoldenPath.sln \
+            --no-build \
+            --configuration Release \
+            --logger "trx;LogFileName=test-results.trx" \
+            --collect:"XPlat Code Coverage"
+
+      - name: Publish test results
+        uses: dorny/test-reporter@v1
+        if: always()
+        with:
+          name: Unit Tests
+          path: '**/test-results.trx'
+          reporter: dotnet-trx
+
+      - name: Publish function app artifact
+        run: |
+          dotnet publish \
+            ${{ env.FUNCTION_APP_DIR }}/src/GoldenPath.FunctionApp/GoldenPath.FunctionApp.csproj \
+            --no-restore \
+            --configuration Release \
+            --output ${{ runner.temp }}/publish \
+            --runtime linux-x64 \
+            --self-contained false
+
+      - name: Zip artifact
+        run: |
+          cd ${{ runner.temp }}/publish
+          zip -r ${{ runner.temp }}/function-app.zip .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: function-app
+          path: ${{ runner.temp }}/function-app.zip
+          retention-days: 7
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Deploy to Dev
+  # ────────────────────────────────────────────────────────────────────────────
+  deploy-dev:
+    name: Deploy Dev
+    runs-on: ubuntu-latest
+    needs: [build-and-test]
+    environment: dev
+    if: |
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'dev')
+
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: function-app
+          path: ${{ runner.temp }}
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy to dev function app
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ vars.FUNCTION_APP_NAME_DEV }}
+          package: ${{ runner.temp }}/function-app.zip
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Deploy to Staging
+  # ────────────────────────────────────────────────────────────────────────────
+  deploy-staging:
+    name: Deploy Staging
+    runs-on: ubuntu-latest
+    needs: [deploy-dev]
+    environment: staging
+    if: |
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging')
+
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: function-app
+          path: ${{ runner.temp }}
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy to staging function app
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ vars.FUNCTION_APP_NAME_STAGING }}
+          package: ${{ runner.temp }}/function-app.zip
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Deploy to Production
+  # ────────────────────────────────────────────────────────────────────────────
+  deploy-prod:
+    name: Deploy Production
+    runs-on: ubuntu-latest
+    needs: [deploy-staging]
+    environment: prod
+    if: |
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod')
+
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: function-app
+          path: ${{ runner.temp }}
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy to production function app
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ vars.FUNCTION_APP_NAME_PROD }}
+          package: ${{ runner.temp }}/function-app.zip

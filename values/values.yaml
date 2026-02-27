@@ -1,0 +1,113 @@
+# =============================================================================
+# Golden Path Values File
+# =============================================================================
+#
+# This file is the single source of truth for your deployment configuration.
+# It follows a Helm-inspired pattern: define defaults here, override per
+# environment in values.<env>.yaml files, and extend for squad-specific
+# resources in values/extensions/.
+#
+# HOW IT WORKS:
+#   1. Edit this file with your application's base configuration
+#   2. Override specific values per environment (values.dev.yaml, values.prod.yaml)
+#   3. The deployment pipeline merges base + environment values
+#   4. Merged values are passed as parameters to the Bicep deployment
+#
+# EXTENDING THE GOLDEN PATH:
+#   If you need Azure resources not provided by this golden path, see
+#   values/extensions/README.md for the squad extension pattern.
+#
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Global - identity and tagging applied to all resources
+# -----------------------------------------------------------------------------
+global:
+  # Application name - used as prefix for all Azure resource names.
+  # Must be lowercase, alphanumeric, 2-20 characters (no hyphens - added automatically).
+  appName: "myapp"
+
+  # Azure region. Use 'az account list-locations -o table' to find region names.
+  location: "uksouth"
+
+  # Tags applied to every resource. Add your squad's mandatory tags here.
+  tags:
+    squad: "my-squad"
+    costCenter: "12345"
+    product: "my-product"
+    repo: "my-org/my-repo"
+
+# -----------------------------------------------------------------------------
+# Service Bus - message broker for the function trigger
+# -----------------------------------------------------------------------------
+serviceBus:
+  # SKU: Basic (no topics), Standard (topics + filters), Premium (dedicated)
+  sku: "Standard"
+
+  # Queues to create in the namespace.
+  # The first queue is used as the function trigger by default.
+  queues:
+    - name: "incoming-messages"
+      # Max queue size in MB (1024, 2048, 3072, 4096, 5120)
+      maxSizeInMegabytes: 1024
+      # Max delivery attempts before dead-lettering
+      maxDeliveryCount: 10
+      # How long a message is locked by a consumer (ISO 8601 duration)
+      lockDuration: "PT1M"
+      # Message TTL - how long before expiry (ISO 8601 duration)
+      defaultMessageTimeToLive: "P14D"
+      # Dead-letter messages that expire
+      deadLetteringOnMessageExpiration: true
+
+  # Topics (requires Standard or Premium SKU)
+  topics: []
+
+# -----------------------------------------------------------------------------
+# Function App
+# -----------------------------------------------------------------------------
+functionApp:
+  # Hosting plan: consumption (serverless, scale to zero) | premium (always warm)
+  hostingPlan: "consumption"
+
+  # .NET isolated worker version
+  dotnetVersion: "v8.0"
+
+  # Additional app settings to inject (beyond auto-configured ones).
+  # These are stored as Function App settings (not secrets - use Key Vault refs
+  # for sensitive values, or App Configuration for shared config).
+  appSettings: []
+  # Example:
+  # appSettings:
+  #   - name: "MY_FEATURE_FLAG"
+  #     value: "true"
+  #   - name: "DOWNSTREAM_API_URL"
+  #     value: "https://api.example.com"
+
+# -----------------------------------------------------------------------------
+# App Configuration - centralised configuration store
+# Recommended: store non-secret config here and reference in your function
+# -----------------------------------------------------------------------------
+appConfiguration:
+  enabled: true
+  # SKU: Free (1 store per subscription, limited) | Standard (recommended)
+  sku: "Standard"
+  # Soft-delete protection retention (days). Min 1, max 7 for Standard.
+  softDeleteRetentionInDays: 7
+
+# -----------------------------------------------------------------------------
+# Monitoring - observability stack
+# -----------------------------------------------------------------------------
+monitoring:
+  # Log Analytics workspace retention in days (30-730)
+  logRetentionDays: 30
+  # Application Insights daily cap in GB (0 = unlimited)
+  dailyCapGb: 0
+
+# -----------------------------------------------------------------------------
+# Squad Extensions
+# Set enabled: true and follow values/extensions/README.md to add custom
+# Azure resources beyond the golden path (e.g. Cosmos DB, Key Vault, Redis).
+# Extensions you build here are candidates for future golden path promotion.
+# -----------------------------------------------------------------------------
+extensions:
+  enabled: false

@@ -1,0 +1,19 @@
+# =============================================================================
+# Staging Environment Overrides
+# =============================================================================
+# Only specify values that DIFFER from values.yaml defaults.
+# Staging should mirror production configuration as closely as possible.
+# =============================================================================
+
+global:
+  tags:
+    environment: "staging"
+
+serviceBus:
+  sku: "Standard"
+
+functionApp:
+  hostingPlan: "consumption"
+
+monitoring:
+  logRetentionDays: 60
